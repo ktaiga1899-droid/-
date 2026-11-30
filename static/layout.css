@@ -84,10 +84,19 @@ body{
     margin: 0;
 }
 
+.message-container{
+    display: flex;
+    max-width: 900px;
+    margin: 0 auto;
+    justify-content: center;
+
+}
+
 .message{
     margin-top: 50px;
     margin-bottom: 0;
     background-color: #FEE2E2;
+    width: 100%;
     border-radius: 12px;
     color: red;
     font-weight: bold;

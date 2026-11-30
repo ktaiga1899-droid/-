@@ -4,8 +4,8 @@
     padding: 25px 20px 0px;
 }
 
-h1{
-    margin-top: 50px;
+.list-container h1{
+    margin-top: 0;
     margin-bottom: 0;
     padding: 5px;
     color: grey;
@@ -184,7 +184,7 @@ h1{
     .deadlines-soon strong,
     .deadlines-safe strong
     {
-    font-size: 28px;
+        font-size: 28px;
     }
 
     .deadlines-danger p,
