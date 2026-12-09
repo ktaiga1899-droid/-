@@ -6,8 +6,6 @@ from dotenv import load_dotenv
 from pywebpush import webpush, WebPushException
 import secrets, os
 
-from unittest.mock import Mock
-
 load_dotenv()
 
 app = Flask(__name__)
