@@ -1,9 +1,12 @@
-from flask import Flask, request, render_template, session, redirect, flash
+from flask import Flask, request, render_template, session, redirect, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from datetime import date, timedelta 
 from werkzeug.security import(generate_password_hash,check_password_hash)
 from dotenv import load_dotenv
+from pywebpush import webpush, WebPushException
 import secrets, os
+
+from unittest.mock import Mock
 
 load_dotenv()
 
@@ -11,6 +14,8 @@ app = Flask(__name__)
 app.secret_key = os.environ['SECRET_KEY'] 
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ['DATABASE_URI']
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
+app.config['VAPID_PRIVATE_KEY'] = os.environ['VAPID_PRIVATE_KEY']
+app.config['VAPID_PUBLIC_KEY'] = os.environ['VAPID_PUBLIC_KEY']
 
 db = SQLAlchemy(app)
 
@@ -47,6 +52,14 @@ class Task_completion(db.Model):
     task_id = db.Column(db.Integer, db.ForeignKey('classes.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
+class Push_subscription(db.Model):
+    __tablename__ = 'push_subscriptions'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    endpoint = db.Column(db.Text, nullable=False)
+    p256dh = db.Column(db.Text, nullable=False)
+    auth = db.Column(db.Text, nullable=False)
+
 @app.route('/home')
 def home_page():
     if 'user_id' not in session:
@@ -58,11 +71,13 @@ def home_page():
     upcoming_task = None
     groups = None
     incomplete_count=0
+    notification = None
     if 'user_id' in session:
         user = User.query.get(session['user_id'])
         if user:
             username = user.username
             groups = User_group.query.filter(User_group.id.in_(Group_member.query.filter(Group_member.user_id == session['user_id']).with_entities(Group_member.group_id))).all()
+            notification = Push_subscription.query.filter_by(user_id=user.id).first()
 
     if 'group_id' in session:
         group = User_group.query.get(session['group_id'])
@@ -78,7 +93,7 @@ def home_page():
         incomplete_result="すべて完了！"
     else:
         incomplete_result=str(incomplete_count)+"件"
-    return render_template('home.html', username=username, today=today, group_name=group_name, members=members if 'group_id' in session else None, incomplete_result=incomplete_result, upcoming_task=upcoming_task, groups=groups)
+    return render_template('home.html', username=username, today=today, group_name=group_name, members=members if 'group_id' in session else None, incomplete_result=incomplete_result, upcoming_task=upcoming_task, groups=groups, notification=notification)
 
 @app.route('/')
 def home():
@@ -276,7 +291,6 @@ def list():
 def add_class():
     if 'user_id' not in session:
         return redirect('/login_open')
-    today = date.today()
     class_name = request.form['class_name'].strip()
     task_type = request.form.get('option')
     deadlines = request.form.get('deadline')
@@ -292,9 +306,14 @@ def add_class():
     if not deadlines:
         flash('※期限日を選択してください')
         return redirect('/home')
+    
     new_class = Class(class_name=class_name, task_type=task_type, deadlines=deadlines, user_id=session['user_id'], group_id=session.get('group_id'))
     db.session.add(new_class)
     db.session.commit()
+    if 'group_id' in session:
+            member = Group_member.query.filter_by(group_id=session['group_id']).all()
+            for m in member:
+                send_notification(m.user_id, f"新しい課題が追加されました。")
     return redirect('/list')
     
 
@@ -329,6 +348,11 @@ def delete_class(id):
     if task.group_id is not None:
         member_count=Group_member.query.filter_by(group_id=task.group_id).count()
         completion_count=Task_completion.query.join(Group_member, Task_completion.user_id == Group_member.user_id).filter(Task_completion.task_id == id,Group_member.group_id == task.group_id).count()
+        member=Group_member.query.filter_by(group_id=task.group_id).all()
+        user=User.query.get(user_id)
+        for m in member:
+            send_notification(m.user_id, f"{user.username}さんが課題を完了しました。")
+            print("通知を送信しました。")
         if member_count > 0 and completion_count == member_count:
             message = f"グループの全員が課題「{task.class_name}」を完了しました!!"
             task.is_completed = True
@@ -379,6 +403,9 @@ def update_class(id):
     cls.task_type = task_type
     cls.deadlines = deadlines
     db.session.commit()
+    member=Group_member.query.filter_by(group_id=cls.group_id).all()
+    for m in member:
+        send_notification(m.user_id, f"課題「{cls.class_name}」の内容が変更されました。")
     flash('課題が更新されました')
     return redirect('/list')
 
@@ -397,8 +424,81 @@ def get_current_task(id):
     else:
         return Class.query.filter_by(id=id,user_id=user_id,group_id=None).first()
 
+@app.route('/sw.js')
+def service_worker():
+    return app.send_static_file('sw.js')
+
+@app.route('/save_subscription', methods=['POST'])
+def save_subscription():
+    if 'user_id' not in session:
+        return jsonify({"status": "error", "message": "ログインが必要です"}), 401
+
+    data = request.get_json()
+    endpoint = data.get('endpoint')
+    p256dh = data.get('keys', {}).get('p256dh')
+    auth = data.get('keys', {}).get('auth')
+
+    if not endpoint or not p256dh or not auth:
+        return jsonify({"status": "error", "message": "不正な購読情報"}), 400
+
+    existing_subscription = Push_subscription.query.filter_by(user_id=session['user_id']).first()
+    if existing_subscription:
+        existing_subscription.endpoint = endpoint
+        existing_subscription.p256dh = p256dh
+        existing_subscription.auth = auth
+    else:
+        new_subscription = Push_subscription(
+            user_id=session['user_id'],
+            endpoint=endpoint,
+            p256dh=p256dh,
+            auth=auth
+        )
+        db.session.add(new_subscription)
+
+    db.session.commit()
+    return jsonify({"status": "success"})
+
+
+def send_notification(user_id, message):
+    notification = Push_subscription.query.filter_by(user_id=user_id).first()
+    if not notification:
+        print(f"購買情報がありません")
+        return False
+    print(f"購買情報が見つかりました")
+    subscription_info = {
+        "endpoint": notification.endpoint,
+        "keys": {
+            "p256dh": notification.p256dh,
+            "auth": notification.auth
+        }
+    }
+    print("送信先ユーザーID:", user_id)
+    print("送信先のendpoint:", notification.endpoint[:80])
+    try:
+        print("通知を送信中")
+        webpush(
+            subscription_info=subscription_info,
+            data=message,
+            vapid_private_key=app.config['VAPID_PRIVATE_KEY'],
+            vapid_claims={"sub": "mailto:k.taiga.04.05@gmail.com"}
+        )
+        print("通知を送信しました")
+        return True
+    except WebPushException as ex:
+        print("通知の送信に失敗しました:")
+        status_code = ex.response.status_code if ex.response else "None"
+        print(f"HTTPステータスコード: {status_code}")
+        if status_code in [404, 410]:
+            print("購読情報が無効です。データベースから削除します。")
+            db.session.delete(notification)
+            db.session.commit()
+        return False
+    
+
 
 if __name__ == '__main__':
     app.run(debug=True)
+
+
 
 

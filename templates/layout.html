@@ -5,7 +5,7 @@
         <title>task management</title>
         <meta name="viewport" content="width=device-width", inital-scale="1.0">
         <style>body {padding: 10px;}</style>
-        <link rel="stylesheet" href="{{ url_for('static', filename='layout.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='CSS/layout.css') }}">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     </head>
     <body>
@@ -51,5 +51,6 @@
                 </a>
             {% endif %}
         </nav>
+        <script src="{{ url_for('static', filename='js/notification.js') }}"></script>
     </body>
 </html>

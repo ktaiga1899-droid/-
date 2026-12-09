@@ -1,7 +1,7 @@
 {% extends 'layout.html' %}
 {% block content %}
     <link rel="stylesheet"
-        href="{{ url_for('static', filename='home.css') }}">
+        href="{{ url_for('static', filename='CSS/home.css') }}">
     <main class="home_container">
         <div class="home-header">
             <div class="welcome-row">
@@ -32,6 +32,11 @@
                 {% else %}
                     <div class="personal-title">
                         <p class="font-color-change">個人用</p>
+                        {% if not notification %}
+                            <button id="notification-button">
+                                通知許可
+                            </button>
+                        {% endif %}
                     </div>
                     <p class="font-color-change">所属グループ</p>
                     <div class="group-list">

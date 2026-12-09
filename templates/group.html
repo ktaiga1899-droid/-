@@ -1,7 +1,7 @@
 {% extends 'layout.html' %}
 {% block content %}
     <link rel="stylesheet"
-        href="{{ url_for('static', filename='group.css') }}">
+        href="{{ url_for('static', filename='CSS/group.css') }}">
     <main class="group-container">
         {% if selected_group_name %}
             <div class="invite-code-card">
@@ -77,27 +77,5 @@
         </div>
     </main>
 
-    <script>
-        async function copyCode(){
-            const code=document.getElementById("invite_code_copy").textContent;
-            const btn=document.getElementById("copy_btn")
-            try{
-                await navigator.clipboard.writeText(code);
-                btn.innerHTML='✓ コピー';
-                setTimeout(()=>{
-                    btn.innerHTML='<i class="fa-solid fa-copy"></i> コピー';
-                },2000);
-            } catch(error){
-                alert("コピーに失敗しました");
-            }
-        }
-
-        function openDialog(){
-            document.getElementById("leave_dialog").showModal();
-        }
-
-        function closeDialog(){
-            document.getElementById("leave_dialog").close();
-        }
-    </script>
+    <script src="{{ url_for('static', filename='js/group.js') }}"></script>
 {% endblock %}
