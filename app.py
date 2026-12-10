@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from werkzeug.security import(generate_password_hash,check_password_hash)
 from dotenv import load_dotenv
 from pywebpush import webpush, WebPushException
-import secrets, os
+import secrets, os, json
 
 load_dotenv()
 
@@ -475,9 +475,10 @@ def send_notification(user_id, message, title):
     print("送信先のendpoint:", notification.endpoint[:80])
     try:
         print("通知を送信中")
+        content=json.dumps({"title": str(title), "message": str(message)},ensure_ascii=False)
         webpush(
             subscription_info=subscription_info,
-            data=jsonify({"title": title, "message": message}).get_data(as_text=True),
+            data=content,
             vapid_private_key=app.config['VAPID_PRIVATE_KEY'],
             vapid_claims={"sub": "mailto:k.taiga.04.05@gmail.com"}
         )
