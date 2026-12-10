@@ -1,10 +1,9 @@
 self.addEventListener('push', function(event) {
-    const data = event.data.text() || "データなし";
-    const title = event.data.json().title || "通知";
+    const data = event.data ? event.data.json() : {};
     console.log('Push received: ', data);
     event.waitUntil(
-        self.registration.showNotification(title, {
-            body: data,
+        self.registration.showNotification(data.title, {
+            body: data.message,
             icon: '/static/images/logo.png'
         })
     );

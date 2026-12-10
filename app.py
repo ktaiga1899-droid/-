@@ -476,8 +476,7 @@ def send_notification(user_id, message, title):
         print("通知を送信中")
         webpush(
             subscription_info=subscription_info,
-            data=message,
-            title=title,
+            data=jsonify({"title": title, "message": message}).get_data(as_text=True),
             vapid_private_key=app.config['VAPID_PRIVATE_KEY'],
             vapid_claims={"sub": "mailto:k.taiga.04.05@gmail.com"}
         )
