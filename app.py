@@ -458,6 +458,7 @@ def save_subscription():
 
 
 def send_notification(user_id, message, title):
+    print("受け取ったmessage:", repr(message))
     notification = Push_subscription.query.filter_by(user_id=user_id).first()
     if not notification:
         print(f"購買情報がありません")
