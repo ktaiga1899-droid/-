@@ -311,6 +311,8 @@ def add_class():
     if 'group_id' in session:
             member = Group_member.query.filter_by(group_id=session['group_id']).all()
             for m in member:
+                if m.user_id == session['user_id']:
+                    continue
                 send_notification(m.user_id, f"新しい課題が追加されました。", "課題登録通知")
     return redirect('/list')
     
@@ -349,6 +351,8 @@ def delete_class(id):
         member=Group_member.query.filter_by(group_id=task.group_id).all()
         user=User.query.get(user_id)
         for m in member:
+            if m.user_id == user.id:
+                continue
             send_notification(m.user_id, f"{user.username}さんが課題を完了しました。", "完了通知")
             print("通知を送信しました。")
         if member_count > 0 and completion_count == member_count:
@@ -403,6 +407,8 @@ def update_class(id):
     db.session.commit()
     member=Group_member.query.filter_by(group_id=cls.group_id).all()
     for m in member:
+        if m.user_id == session['user_id']:
+            continue
         send_notification(m.user_id, f"課題「{cls.class_name}」の内容が変更されました。", "課題更新通知")
     flash('課題が更新されました')
     return redirect('/list')
