@@ -14,6 +14,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.environ['DATABASE_URI']
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
 app.config['VAPID_PRIVATE_KEY'] = os.environ['VAPID_PRIVATE_KEY']
 app.config['VAPID_PUBLIC_KEY'] = os.environ['VAPID_PUBLIC_KEY']
+app.config['CRON_TOKEN'] = os.environ['CRON_TOKEN']
 
 db = SQLAlchemy(app)
 
@@ -22,7 +23,7 @@ class Class(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     class_name = db.Column(db.String(100), nullable=False)
     task_type = db.Column(db.String(50), nullable=False)  
-    deadlines = db.Column(db.Date, nullable=True)
+    deadlines = db.Column(db.Date, nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     group_id = db.Column(db.Integer, db.ForeignKey('user_groups.id'), nullable=True)
     is_completed = db.Column(db.Boolean, default=False, nullable=False)
@@ -500,7 +501,35 @@ def send_notification(user_id, message, title):
             db.session.commit()
         return False
     
+@app.route('/check_deadlines', methods=['POST'])
+def check_deadlines():
+    token=request.headers.get('X_CRON_TOKEN')
 
+    if token != app.config['CRON_TOKEN']:
+        return jsonify({"status": "error", "message": "不正なトークン"}), 403
+
+    tasks=Class.query.filter_by(is_completed=False)
+    for task in tasks:
+        left_days=(task.deadlines - date.today()).days
+        if left_days == 0:
+            if task.group_id is not None:
+                member=Group_member.query.filter_by(group_id=task.group_id).all()
+                for m in member:
+                    completion=Task_completion.query.filter_by(task_id=task.id,user_id=m.user_id).first()
+                    if completion is None:
+                        send_notification(m.user_id, f"課題「{task.class_name}」の期限は今日までです", "期限通知")
+            else:
+                send_notification(task.user_id, f"課題「{task.class_name}」の期限は今日までです", "期限通知")
+        elif left_days == 1:
+            if task.group_id is not None:
+                member=Group_member.query.filter_by(group_id=task.group_id).all()
+                for m in member:
+                    completion=Task_completion.query.filter_by(task_id=task.id,user_id=m.user_id).first()
+                    if completion is None:
+                        send_notification(m.user_id, f"課題「{task.class_name}」の期限は明日までです", "期限通知")
+            else:
+                send_notification(task.user_id, f"課題「{task.class_name}」の期限は明日までです", "期限通知")
+    return "ok", 200
 
 if __name__ == '__main__':
     app.run(debug=True)
